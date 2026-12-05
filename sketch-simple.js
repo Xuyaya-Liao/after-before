@@ -1165,7 +1165,7 @@ function moveOrbitCamera() {
 function mouseWheel(event) {
   if (view === "orbit") {
     zoom += event.delta * 0.0005;
-    zoom = constrain(zoom, 1, 1.55);
+    zoom = constrain(zoom, 1, 1.65);
   }
   return false; // 阻止页面滚动
 }
