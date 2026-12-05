@@ -796,7 +796,7 @@ class MedicalItem extends Item {
 // 背景里的一只金鱼。每选中一件物品，就 new 一只。
 class Fish {
   constructor() {
-    this.size = random(100, 700);                      // 大小
+    this.size = random(150, 1000);                      // 大小
     this.normalSpeed = random(0.8, 2.8);              // 平常每帧游多远
     this.speed = this.normalSpeed;
     this.y = random(-height* 0.9, height * 0.85);   // 高度
@@ -1165,7 +1165,7 @@ function moveOrbitCamera() {
 function mouseWheel(event) {
   if (view === "orbit") {
     zoom += event.delta * 0.0005;
-    zoom = constrain(zoom, 1.0, 1.7);
+    zoom = constrain(zoom, 0.85, 1.55);
   }
   return false; // 阻止页面滚动
 }
@@ -1333,7 +1333,7 @@ function countChosen() {
 
 // 时钟画多大。轨道也要用它来找到指针转轴的位置。
 function clockSize() {
-  return min(width, height) * 0.33;
+  return min(width, height) * 0.45;
 }
 
 function drawClock(picking = false) {
@@ -1438,7 +1438,7 @@ function drawBall(i, radius, picking) {
     }
     sphere(40);
   } else {
-    chosen[i].draw(160);
+    chosen[i].draw(220);
   }
   pop();
 }
