@@ -54,6 +54,9 @@ let tvFrame;
 let fridgeImage;
 let heartbeatFrame;
 
+let cursorModel;
+let cursorPickModel;
+
 //=============Item以及Item的子类=================//
 
 //所有可选择的物品
@@ -178,18 +181,18 @@ class Item {
     pop();
   }
 
-  // ----- 交互界面：子类覆盖这四个方法 -----
+  // ----- 交互：子类覆盖这四个方法 -----
 
   // 每次进入交互界面时调用（从头开始）
   enter() {
   }
 
-  // 离开交互界面时调用（按 × 或 Reset）。默认：停止声音
+  // 离开交互界面时调用
   leave() {
     this.stopSound();
   }
 
-  // 交互界面每一帧怎么画。默认：放大画自己
+  // 交互界面每一帧
   drawDetail() {
     this.draw(min(width, height) * 0.4);
   }
@@ -1071,6 +1074,13 @@ async function setup() {
   select("#menu-reset").mouseClicked(resetAll);         // Reset 清空所有状态
 
   //=================== load所有的model ===================
+  cursorModel = await loadModel("3d-assets/cursor/cursor.obj", {
+    fileType: ".obj",
+    normalize: true
+  });
+
+  cursorPickModel = makePickMesh(cursorModel);
+
   // 加载六个时钟：clock-01 到 clock-06
   for (let i = 1; i <= 6; i++) {
     let path = "3d-assets/clock-0" + i + "/clock-0" + i + ".obj";
@@ -1409,40 +1419,47 @@ function drawBall(i, radius, picking) {
 
   push();
   translate(cos(angle) * radius, sin(angle) * radius, 0);
-  // 选过物品的格子：先做朝外 + 漂浮的变换。
-  // 写在 if (picking) 前面，正常画面和拾取画面才会用同一组变换。
-  if (chosen[i] !== null) {
-    // 让物品在轨道上正面朝外
-    rotateZ(angle);      // 1. 按它在圆上的位置转，让“向外”的方向对准它
-    rotateX(HALF_PI);    // 2. 从“躺平”立起来
-    rotateY(HALF_PI);    // 3. 让正面对准“向外”的方向
 
-    // 物品在轨道上的旋转 / 漂浮
+  if (chosen[i] !== null) {
+    rotateZ(angle);
+    rotateX(HALF_PI);
+    rotateY(HALF_PI);
+
     rotateY(frameCount * 0.008);
     rotateZ(sin(frameCount * 0.001) * 0.8);
     translate(0, sin(frameCount * 0.0065) * 80, 0);
+  } else {
+    rotateX(-HALF_PI);
+    scale(0.8);
   }
 
   if (picking) {
+    noLights();
+    noStroke();
     fill(tag(i + 1));
+
     if (chosen[i] === null) {
-      sphere(40);
+      model(cursorPickModel);
     } else {
       chosen[i].drawPick(60);
     }
+
   } else if (chosen[i] === null) {
+
     if (hovered === i + 1) {
-      emissiveMaterial(80,255,0); // 鼠标悬停色
+      emissiveMaterial(80, 255, 0);
     } else {
       emissiveMaterial(120, 225, 255);
     }
-    sphere(55);
+
+    model(cursorModel);
+
   } else {
     chosen[i].draw(190);
   }
+
   pop();
 }
-
 
 // ===== 三选一画面 =====
 
