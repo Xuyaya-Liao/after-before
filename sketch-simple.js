@@ -1165,7 +1165,7 @@ function moveOrbitCamera() {
 function mouseWheel(event) {
   if (view === "orbit") {
     zoom += event.delta * 0.0005;
-    zoom = constrain(zoom, 0.85, 1.55);
+    zoom = constrain(zoom, 0.95, 1.55);
   }
   return false; // 阻止页面滚动
 }
@@ -1353,7 +1353,7 @@ function drawClock(picking = false) {
 
 // picking 为 true 时是给 colorPick 画的：只画编号球，不画圆环
 function drawOrbit(picking) {
-  let radius = min(width, height) * 0.5; 
+  let radius = min(width, height) * 0.55; 
 
   push();
   // 把原点移到时钟指针的转轴上，轨道就绕着指针转
@@ -1361,7 +1361,7 @@ function drawOrbit(picking) {
 
   // 主轨道：一个圆环 + 五颗光球，用同一组旋转
   push();
-  scale(1.4);
+  scale(1.55);
   rotateX(-PI / 2);
   rotateZ(-PI / 6 + frameCount * 0.003);
   rotateY(0.2 + sin(frameCount * 0.002) * 0.15);
@@ -1386,7 +1386,7 @@ function drawOrbit(picking) {
     rotateX(PI / 2 + 0.01);
     rotateZ(PI / 12 + sin(frameCount * 0.003) * 0.5);
     rotateY(0.4 + sin(frameCount * 0.002) * 0.01);
-    drawRing(radius, 110, 4);
+    drawRing(radius, 150, 4);
     pop();
   }
 
@@ -1436,9 +1436,9 @@ function drawBall(i, radius, picking) {
     } else {
       emissiveMaterial(120, 225, 255);
     }
-    sphere(40);
+    sphere(55);
   } else {
-    chosen[i].draw(220);
+    chosen[i].draw(190);
   }
   pop();
 }
