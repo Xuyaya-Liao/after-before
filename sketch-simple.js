@@ -796,7 +796,7 @@ class MedicalItem extends Item {
 // 背景里的一只金鱼。每选中一件物品，就 new 一只。
 class Fish {
   constructor() {
-    this.size = random(80, 550);                      // 大小
+    this.size = random(100, 700);                      // 大小
     this.normalSpeed = random(0.8, 2.8);              // 平常每帧游多远
     this.speed = this.normalSpeed;
     this.y = random(-height* 0.9, height * 0.85);   // 高度
@@ -902,10 +902,10 @@ class BackgroundSticker {
     // -1 和 1 对应图片刚好碰到可移动区域的两端
     this.x = random(-1, 1);
     this.y = random(-1, 1);
-    this.size = random(0.015, 0.35);
+    this.size = random(0.02, 0.45);
 
     let angle = random(TWO_PI);
-    let speed = random(18, 120);
+    let speed = random(20, 140);
     this.vx = cos(angle) * speed;
     this.vy = sin(angle) * speed;
   }
@@ -1151,8 +1151,8 @@ function draw() {
 
 // 控制 orbit 界面视角跟随鼠标晃动
 function moveOrbitCamera() {
-  let targetX = map(mouseX, 0, width, 200, -150, true);
-  let targetY = map(mouseY, 0, height, 100, -250, true);
+  let targetX = map(mouseX, 0, width, 220, -180, true);
+  let targetY = map(mouseY, 0, height, 120, -270, true);
 
   lookX = lerp(lookX, targetX, 0.05);
   lookY = lerp(lookY, targetY, 0.05);
@@ -1165,7 +1165,7 @@ function moveOrbitCamera() {
 function mouseWheel(event) {
   if (view === "orbit") {
     zoom += event.delta * 0.0005;
-    zoom = constrain(zoom, 1.2, 1.75);
+    zoom = constrain(zoom, 1.0, 1.7);
   }
   return false; // 阻止页面滚动
 }
@@ -1438,7 +1438,7 @@ function drawBall(i, radius, picking) {
     }
     sphere(40);
   } else {
-    chosen[i].draw(110);
+    chosen[i].draw(160);
   }
   pop();
 }
