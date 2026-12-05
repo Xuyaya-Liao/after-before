@@ -796,7 +796,7 @@ class MedicalItem extends Item {
 // 背景里的一只金鱼。每选中一件物品，就 new 一只。
 class Fish {
   constructor() {
-    this.size = random(150, 1000);                      // 大小
+    this.size = random(150, 880);                      // 大小
     this.normalSpeed = random(0.8, 2.8);              // 平常每帧游多远
     this.speed = this.normalSpeed;
     this.y = random(-height* 0.9, height * 0.85);   // 高度
