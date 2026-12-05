@@ -11,6 +11,39 @@
 
   </head>
   <body>
+    <!-- 整个画面是一个 Win98 窗口：外框 → 标题栏 → 菜单栏 → 画布 → 状态栏 -->
+    <div id="window">
+
+      <!-- 标题栏 -->
+      <div id="titlebar">
+        <div id="titlebar-left">
+          <span id="titlebar-icon"></span>
+          <span id="titlebar-text">After Before</span>
+        </div>
+        <div id="titlebar-buttons">
+          <button type="button">_</button>
+          <button type="button">□</button>
+          <button id="titlebar-close" type="button">×</button>
+        </div>
+      </div>
+
+      <!-- 菜单栏：只有一个 Reset。<u> 是带下划线的快捷键字母 -->
+      <div id="menubar">
+        <span id="menu-reset"><u>R</u>eset</span>
+      </div>
+
+      <!-- p5 画布放在这里面，大小由 CSS 决定 -->
+      <div id="scene"></div>
+
+      <!-- 状态栏（装饰） -->
+      <div id="statusbar">
+        <div class="status-cell status-wide">Click Reset to start over.</div>
+        <div class="status-cell">After</div>
+        <div class="status-cell">Before</div>
+      </div>
+
+    </div>
+
     <main>
       <section id="interaction-panel" aria-labelledby="interaction-title" hidden>
         <h1 id="interaction-title"></h1>

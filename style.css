@@ -1,38 +1,157 @@
 html, body {
   margin: 0;
   padding: 0;
+  overflow: hidden; /* 不要出现滚动条 */
 }
 canvas {
   display: block;
 }
 
-/* sketch-simple.js 用的标题和返回按钮 */
-#title {
+/*
+  Win98 的“立体感”全靠四种灰：
+  #ffffff 最亮   #dfdfdf 亮   #808080 暗   #0a0a0a 最暗
+  凸起（窗口、按钮）：上、左用亮色；下、右用暗色
+  凹陷（画布、状态栏格子）：反过来，上、左暗；下、右亮
+*/
+
+/* ===== 1. 整个窗口：凸起的灰色外框 ===== */
+#window {
   position: fixed;
-  top: 8vh;
-  width: 100%;
-  text-align: center;
-  color: #ebfaff;
-  font: 500 clamp(24px, 5vw, 46px) Arial, sans-serif;
-  pointer-events: none;
+  inset: 0;                 /* 上下左右都贴着浏览器边缘 */
+  box-sizing: border-box;
+  padding: 4px;             /* 留出外框的厚度 */
+  background: #c0c0c0;
+
+  display: flex;
+  flex-direction: column;   /* 标题栏、菜单栏、画布、状态栏从上往下排 */
+  gap: 2px;
+
+  /* 四层 inset 阴影 = 两圈立体边框 */
+  box-shadow:
+    inset -1px -1px #0a0a0a,
+    inset  1px  1px #dfdfdf,
+    inset -2px -2px #808080,
+    inset  2px  2px #ffffff;
+
+  font: 12px Tahoma, "MS Sans Serif", sans-serif;
+  color: black;
+  user-select: none;        /* 点到文字时不要选中 */
 }
 
-#back {
-  position: fixed;
-  bottom: 4%;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 10px 14px;
-  border: 1px solid #ace8ff;
-  border-radius: 6px;
-  background: #161c64;
-  color: #ebfaff;
-  font: 16px Arial, sans-serif;
+/* ===== 2. 标题栏 ===== */
+#titlebar {
+  height: 24px;
+  flex-shrink: 0;           /* 窗口变小时也不要被压扁 */
+  box-sizing: border-box;
+  padding: 0 2px 0 4px;
+
+  display: flex;
+  justify-content: space-between;   /* 左边图标+文字，右边按钮 */
+  align-items: center;
+
+  background: linear-gradient(90deg, #2121ad, #71ffc1); 
+  color: rgb(255, 255, 255);
+  font-weight: bold;
+}
+
+#titlebar-left {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* 左上角的小图标：用 CSS 画一个迷你窗口 */
+#titlebar-icon {
+  width: 14px;
+  height: 12px;
+  box-sizing: border-box;
+  background: white;
+  border: 1px solid #00f2a5;
+  border-top: 4px solid #5e6cd2;
+}
+
+#titlebar-buttons {
+  display: flex;
+  gap: 2px;
+}
+
+/* 灰色立体按钮：光从左上来，上、左边亮，下、右边暗 */
+#titlebar button {
+  width: 20px;
+  height: 18px;
+  padding: 0;
+  line-height: 1;
+  background: #c0c0c0;
+  color: black;
+  border: 2px solid;
+  border-color: #ffffff #404040 #404040 #ffffff;
+  box-shadow: inset -1px -1px #808080, inset 1px 1px #dfdfdf; /* 内圈再加一层，更立体 */
+  font: bold 11px Tahoma, "MS Sans Serif", sans-serif;
   cursor: pointer;
 }
 
-#back:hover {
-  background: #244797;
+/* 按下去：亮暗反过来，看起来就凹进去了 */
+#titlebar button:active {
+  border-color: #404040 #ffffff #ffffff #404040;
+  box-shadow: inset 1px 1px #808080, inset -1px -1px #dfdfdf;
+}
+
+/* ===== 3. 菜单栏 ===== */
+#menubar {
+  height: 20px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+
+#menubar span {
+  padding: 2px 7px;
+  cursor: pointer;          /* Reset 可以点，用手型光标 */
+}
+
+/* 鼠标移上去：Win98 菜单的深蓝高亮 */
+#menubar span:hover {
+  background: #000080;
+  color: white;
+}
+
+/* ===== 4. 画布区域：凹进去的“井” ===== */
+#scene {
+  flex: 1;                  /* 占满标题栏、菜单栏、状态栏剩下的空间 */
+  min-height: 0;
+  margin: 1px;              /* 给外圈阴影留位置 */
+  overflow: hidden;
+
+  /* 内圈：边框（上左最暗，下右亮） */
+  border: 2px solid;
+  border-color: #0a0a0a #dfdfdf #dfdfdf #0a0a0a;
+
+  /* 外圈：往左上、右下各偏 1px 的阴影（上左暗，下右最亮） */
+  box-shadow:
+    -1px -1px 0 #808080,
+     1px  1px 0 #ffffff;
+}
+
+/* ===== 5. 状态栏（装饰） ===== */
+#statusbar {
+  height: 20px;
+  flex-shrink: 0;
+  display: flex;
+  gap: 2px;
+}
+
+/* 每一格都是浅浅凹进去的 */
+.status-cell {
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  box-shadow: inset -1px -1px #ffffff, inset 1px 1px #808080;
+}
+
+.status-wide {
+  flex: 1;                  /* 第一格占满剩下的宽度 */
 }
 
 /* 旧版 sketch.js 用的面板 */
