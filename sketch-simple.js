@@ -33,8 +33,8 @@ let fishTailPick;
 let fishTexture;
 let fishes = [];
 
-// 2D 背景：原始图片、还没抽到的图片、已放进场景的贴纸
-let backgroundImages = [];
+// 背景贴纸：先洗牌图片编号，抽到哪张才加载哪张。
+const stickerNumbers = [1, 3, 4, 5, 7, 8, 9, 12, 13, 14, 15, 17, 18, 21, 22];
 let unusedImages = [];
 let backgroundStickers = [];
 let stickerAudioContext;
@@ -44,6 +44,10 @@ let stickerBounceSounds = [];
 // ui 窗口
 let sceneHost;
 let sceneCanvas;
+let sceneStatus;
+let orbitStatus;
+let stageRequest = 0;
+const assetTasks = {};
 
 //选择界面视窗
 let itemWindow;
@@ -73,19 +77,24 @@ class Item {
 
   // 每件物品的 OBJ 已经居中，并统一成 200 单位的最大边长。
   async load(assetInfo) {
-    this.artwork = await loadImage(assetInfo.atlas);
-    this.clearModels = [];
-
+    let models = [];
+    let clearModels = [];
     for (let part of assetInfo.parts) {
       if (part.opaque) {
-        this.models.push(await loadModel(part.file, { fileType: ".obj", normalize: false }));
+        models.push(loadModel(part.file, { fileType: ".obj", normalize: false }));
       }
-
       let clearFile = assetInfo.translucent[part.file];
       if (clearFile) {
-        this.clearModels.push(await loadModel(clearFile, { fileType: ".obj", normalize: false }));
+        clearModels.push(loadModel(clearFile, { fileType: ".obj", normalize: false }));
       }
     }
+
+    // 贴图与各个部件并行加载，并保留部件的原有顺序。
+    [this.artwork, this.models, this.clearModels] = await Promise.all([
+      loadImageOnce(assetInfo.atlas),
+      Promise.all(models),
+      Promise.all(clearModels)
+    ]);
 
     // 有音频路径才创建声音；createAudio 是 p5 自带的，不会在页面上显示播放器
     if (this.soundPath !== null) {
@@ -94,6 +103,7 @@ class Item {
         this.sound.remove();
         this.sound = null;
       }, { once: true });
+      this.sound.elt.preload = "none";
       this.sound.elt.src = this.soundPath;
     }
   }
@@ -182,6 +192,10 @@ class Item {
   }
 
   // ----- 交互：子类覆盖这四个方法 -----
+
+  // 有详情素材的子类，在打开详情时单独加载。
+  async loadDetail() {
+  }
 
   // 每次进入交互界面时调用（从头开始）
   enter() {
@@ -458,10 +472,11 @@ class CDItem extends Item {
     this.playing = false;
   }
 
-  async load(assetInfo) {
-    await super.load(assetInfo);
-    this.pauseImage = await loadImage("2d-assets/musicPlayer-Pause.png");
-    this.playImage = await loadImage("2d-assets/musicPlayer-Play.png");
+  async loadDetail() {
+    [this.pauseImage, this.playImage] = await Promise.all([
+      loadImageOnce("2d-assets/musicPlayer-Pause.png"),
+      loadImageOnce("2d-assets/musicPlayer-Play.png")
+    ]);
   }
 
   leave() {
@@ -575,6 +590,10 @@ class TVItem extends Item {
     this.writer = new Typewriter(lines);
   }
 
+  async loadDetail() {
+    tvFrame = await loadImageOnce("2d-assets/TV.png");
+  }
+
   enter() {
     this.writer.restart();
   }
@@ -629,12 +648,15 @@ class FridgeItem extends Item {
     this.notes = notes;
   }
 
-  // 先做父类的加载（模型、贴图、声音），再加载冰箱贴图片
-  async load(assetInfo) {
-    await super.load(assetInfo);
+  async loadDetail() {
+    let magnet = null;
     if (this.magnetPath !== null) {
-      this.magnet = await loadImage(this.magnetPath, undefined, () => null);
+      magnet = loadImageOnce(this.magnetPath).catch(() => null);
     }
+    [fridgeImage, this.magnet] = await Promise.all([
+      loadImageOnce("2d-assets/Fridge.png"),
+      magnet
+    ]);
   }
 
   drawDetail() {
@@ -704,6 +726,10 @@ class MedicalItem extends Item {
     super(name, files, soundPath);
     this.playing = false;
     this.phase = 0;
+  }
+
+  async loadDetail() {
+    heartbeatFrame = await loadImageOnce("2d-assets/HeartBeat.png");
   }
 
   enter() {
@@ -1056,6 +1082,87 @@ const stages = [
 ];
 
 
+// ===== 按需加载资源 =====
+
+// 同一个资源共用一个加载任务，加载失败后允许重试。
+function loadOnce(key, load) {
+  if (!assetTasks[key]) {
+    assetTasks[key] = load().catch(error => {
+      delete assetTasks[key];
+      throw error;
+    });
+  }
+  return assetTasks[key];
+}
+
+function loadImageOnce(path) {
+  return loadOnce(path, () => loadImage(path));
+}
+
+function loadClockFrame(index) {
+  return loadOnce("clock:" + index, async () => {
+    let name = "clock-0" + (index + 1);
+    let path = "3d-assets/" + name + "/" + name + ".obj";
+    clocks[index] = await loadModel(path, { fileType: ".obj", normalize: false });
+    clockPickModels[index] = makePickMesh(clocks[index]);
+  });
+}
+
+function loadChoiceStage(stageIndex) {
+  return loadOnce("stage:" + stageIndex, async () => {
+    let models = loadOnce("materials", () => loadJSON("3d-assets/prop-materials.json"))
+      .then(materials => {
+        let tasks = [];
+        for (let item of stages[stageIndex].items) {
+          let file = item.files[0];
+          tasks.push(loadOnce("item:" + file, () => item.load(materials[file])));
+        }
+        return Promise.all(tasks);
+      });
+    [itemWindow] = await Promise.all([
+      loadImageOnce("2d-assets/ItemBack.png"),
+      models
+    ]);
+  });
+}
+
+function loadFish() {
+  return loadOnce("fish", async () => {
+    [fishBody, fishTail, fishTexture] = await Promise.all([
+      loadModel("3d-assets/goldfish/goldfish-body.obj", { fileType: ".obj", normalize: false }),
+      loadModel("3d-assets/goldfish/goldfish-tail.obj", { fileType: ".obj", normalize: false }),
+      loadImageOnce("3d-assets/goldfish/albedo.jpg")
+    ]);
+    fishBodyPick = makePickMesh(fishBody);
+    fishTailPick = makePickMesh(fishTail);
+  });
+}
+
+function addSelectionEffects() {
+  loadClockFrame(countChosen()).catch(error => console.error("无法加载下一帧时钟", error));
+  let currentFishes = fishes;
+  loadFish().then(() => {
+    if (fishes === currentFishes) fishes.push(new Fish());
+  }).catch(error => console.error("无法加载金鱼", error));
+
+  let currentStickers = backgroundStickers;
+  for (let i = 0; i < 2 && unusedImages.length > 0; i++) {
+    let number = unusedImages.pop();
+    loadImageOnce("2d-assets/素材 (" + number + ").png").then(img => {
+      if (backgroundStickers === currentStickers) {
+        backgroundStickers.push(new BackgroundSticker(img));
+      }
+    }).catch(error => console.error("无法加载贴纸", error));
+  }
+  // 有贴纸时才开始加载反弹音效。
+  if (!stickerAudioContext) {
+    loadStickerBounceSounds().catch(error => console.error("无法加载贴纸音效", error));
+  }
+  if (stickerAudioContext && stickerAudioContext.state === "suspended") {
+    stickerAudioContext.resume().catch(() => {});
+  }
+}
+
 // ===== p5 入口 =====
 
 async function setup() {
@@ -1069,66 +1176,34 @@ async function setup() {
   choiceCam = createCamera();
   setCamera(orbitCam);
 
-  // 窗口上的按钮：select() 找到 index.html 里已经写好的元素
-  select("#titlebar-close").mouseClicked(backToOrbit); // × 当作返回
-  select("#menu-reset").mouseClicked(resetAll);         // Reset 清空所有状态
+  sceneStatus = document.querySelector("#statusbar .status-wide");
+  orbitStatus = sceneStatus.textContent;
+  sceneStatus.textContent = "Opening After Before…";
 
-  //=================== load所有的model ===================
-  cursorModel = await loadModel("3d-assets/cursor/cursor.obj", {
-    fileType: ".obj",
-    normalize: true
+  // 第一屏只需要初始时钟和轨道上的光标模型。
+  const firstAssets = await Promise.all([
+    loadModel("3d-assets/cursor/cursor.obj", { fileType: ".obj", normalize: true }),
+    loadClockFrame(0)
+  ]).catch(error => {
+    console.error("无法加载开场资源", error);
+    sceneStatus.textContent = "Could not load the opening scene. Reload to retry.";
+    return null;
   });
+  if (firstAssets === null) return;
 
+  cursorModel = firstAssets[0];
   cursorPickModel = makePickMesh(cursorModel);
+  unusedImages = shuffle(stickerNumbers);
+  sceneStatus.textContent = orbitStatus;
 
-  // 加载六个时钟：clock-01 到 clock-06
-  for (let i = 1; i <= 6; i++) {
-    let path = "3d-assets/clock-0" + i + "/clock-0" + i + ".obj";
-    let clock = await loadModel(path, { fileType: ".obj", normalize: false });
-    clocks.push(clock);
-    clockPickModels.push(makePickMesh(clock));
-  }
-
-  // 加载 15 件物品，共用同一套尺寸、坐标和贴图规则。
-  let propMaterials = await loadJSON("3d-assets/prop-materials.json");
-  for (let s = 0; s < stages.length; s++) {
-    let items = stages[s].items;
-    for (let i = 0; i < items.length; i++) {
-      let item = items[i];
-      await item.load(propMaterials[item.files[0]]);
-    }
-  }
-  
-  //金鱼model
-  fishBody = await loadModel("3d-assets/goldfish/goldfish-body.obj", { fileType: ".obj", normalize: false });
-  fishTail = await loadModel("3d-assets/goldfish/goldfish-tail.obj", { fileType: ".obj", normalize: false });
-  fishTexture = await loadImage("3d-assets/goldfish/albedo.jpg");
-  fishBodyPick = makePickMesh(fishBody);
-  fishTailPick = makePickMesh(fishTail);
-
-
-  //背景图片
-  const fileNumbers = [1, 3, 4, 5, 7, 8, 9, 12, 13, 14, 15, 17, 18, 21, 22];
-  for (let number of fileNumbers) {
-    let img = await loadImage("2d-assets/素材 (" + number + ").png");
-    backgroundImages.push(img);
-  }
-  unusedImages = shuffle(backgroundImages);
-  itemWindow = await loadImage("2d-assets/ItemBack.png");
-  tvFrame = await loadImage("2d-assets/TV.png");
-  fridgeImage = await loadImage("2d-assets/Fridge.png");
-  heartbeatFrame = await loadImage("2d-assets/HeartBeat.png");
-  pixelFont = await loadFont("fonts/VT323-Regular.ttf");
-  await loadStickerBounceSounds();
+  select("#titlebar-close").mouseClicked(backToOrbit);
+  select("#menu-reset").mouseClicked(resetAll);
   sceneCanvas.mouseClicked(sceneClicked);
-
-  //===================== load所有的model ===================
-
-  console.log("all models loaded");
 }
 
 function draw() {
   background("blue");
+  if (!cursorModel || !clocks[0]) return;
 
   if (view === "orbit") {
     moveOrbitCamera();
@@ -1203,7 +1278,7 @@ function windowResized() {
 
 // 检测点击选取
 function sceneClicked() {
-  if (stickerAudioContext.state === "suspended") {
+  if (stickerAudioContext && stickerAudioContext.state === "suspended") {
     stickerAudioContext.resume().catch(() => {});
   }
 
@@ -1222,12 +1297,7 @@ function sceneClicked() {
     // 物品编号从 1 开始，items 下标从 0 开始，所以 hovered - 1
     chosen[activeStage] = stages[activeStage].items[hovered - 1];
     backToOrbit();
-    fishes.push(new Fish()); // 每选一件，背景多一只金鱼
-
-    for (let i = 0; i < 2 && unusedImages.length > 0; i++) {
-      let img = unusedImages.pop();
-      backgroundStickers.push(new BackgroundSticker(img)); // 多两个背景图
-    }
+    addSelectionEffects(); // 每选一件，加一条鱼和两张贴纸。
   }else if(view === "detail"){
     chosen[activeStage].click()
   }
@@ -1236,14 +1306,41 @@ function sceneClicked() {
 
 // ===== 切换画面 =====
 
-// 还没选过：进入三选一画面；选过了：进入这件物品的交互界面
-function openStage(stageIndex) {
-  if (chosen[stageIndex] === null) {
+// 资源就绪才切换。返回、重置或改点别的阶段时，取消上一次切换。
+async function openStage(stageIndex) {
+  let request = ++stageRequest;
+  let item = chosen[stageIndex];
+  let name = item === null ? stages[stageIndex].title : item.name;
+  sceneStatus.textContent = "Loading " + name + "…";
+
+  let load;
+  if (item === null) {
+    load = loadChoiceStage(stageIndex);
+  } else {
+    load = Promise.all([
+      loadOnce("detail:" + item.files[0], () => item.loadDetail()),
+      loadOnce("font", async () => {
+        pixelFont = await loadFont("fonts/VT323-Regular.ttf");
+      })
+    ]);
+  }
+
+  let ready = await load.then(() => true).catch(error => {
+    console.error("无法加载 " + name, error);
+    if (request === stageRequest) {
+      sceneStatus.textContent = "Could not load " + name + ". Click again to retry.";
+    }
+    return false;
+  });
+  if (!ready || request !== stageRequest) return;
+
+  if (item === null) {
     view = "choose";
   } else {
     view = "detail";
-    chosen[stageIndex].enter();
+    item.enter();
   }
+  sceneStatus.textContent = orbitStatus;
   activeStage = stageIndex;
   hovered = 0;
   cursor(ARROW);
@@ -1255,6 +1352,8 @@ function openStage(stageIndex) {
 }
 
 function backToOrbit() {
+  stageRequest++;
+  sceneStatus.textContent = orbitStatus;
   if (view === "detail") chosen[activeStage].leave();
   view = "orbit";
   setCamera(orbitCam);
@@ -1268,7 +1367,7 @@ function resetAll() {
   chosen = [null, null, null, null, null]; 
   fishes = [];
   backgroundStickers = [];
-  unusedImages = shuffle(backgroundImages);
+  unusedImages = shuffle(stickerNumbers);
 }
 
 // ===== 鼠标悬停（GPU 拾取）=====
@@ -1348,6 +1447,8 @@ function clockSize() {
 
 function drawClock(picking = false) {
   let index = countChosen();
+  // 新状态还在加载时，先显示已加载的最近一帧。
+  while (index > 0 && !clocks[index]) index--;
   push();
   scale(clockSize());
   if (picking) {
