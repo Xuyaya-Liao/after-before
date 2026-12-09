@@ -117,6 +117,7 @@ canvas {
 
 /* ===== 4. 画布区域：凹进去的“井” ===== */
 #scene {
+  position: relative;       /* 让加载画面只覆盖画布区域 */
   flex: 1;                  /* 占满标题栏、菜单栏、状态栏剩下的空间 */
   min-height: 0;
   margin: 1px;              /* 给外圈阴影留位置 */
@@ -130,6 +131,50 @@ canvas {
   box-shadow:
     -1px -1px 0 #808080,
      1px  1px 0 #ffffff;
+}
+
+/* 三选一之前的分段加载条 */
+#choice-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  background: #0000ff;
+}
+
+#choice-loader[hidden] {
+  display: none;
+}
+
+.choice-loader-track {
+  position: relative;
+  width: min(280px, 72%);
+  height: 16px;
+  overflow: hidden;
+  background: #c0c0c0;
+  border: 2px solid;
+  border-color: #808080 #fff #fff #808080;
+  box-shadow: 0 0 0 1px #0a0a0a;
+}
+
+.choice-loader-fill {
+  height: 100%;
+  background: #71ffc1;
+  transform: scaleX(0);
+  transform-origin: left;
+  will-change: transform;
+}
+
+.choice-loader-track::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: repeating-linear-gradient(
+    to right,
+    transparent 0 calc(100% / 12 - 2px),
+    #c0c0c0 calc(100% / 12 - 2px) calc(100% / 12)
+  );
 }
 
 /* ===== 5. 状态栏（装饰） ===== */

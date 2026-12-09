@@ -46,6 +46,9 @@ let sceneHost;
 let sceneCanvas;
 let sceneStatus;
 let orbitStatus;
+let choiceLoader;
+let choiceLoaderFill;
+const choiceLoadingDuration = 4000;
 let stageRequest = 0;
 const assetTasks = {};
 
@@ -1126,6 +1129,44 @@ function loadChoiceStage(stageIndex) {
   });
 }
 
+async function loadChoiceWithAnimation(stageIndex, request) {
+  view = "loading";
+  hovered = 0;
+  cursor(ARROW);
+  choiceLoader.hidden = false;
+
+  // 重复的格数会停一拍，整个动画每次都按相同的节奏走。
+  let blocks = [0, 2, 3, 3, 6, 7, 7, 10, 11, 12, 12];
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    blocks = [8, 8];
+  }
+  let frames = [];
+  for (let count of blocks) {
+    frames.push({ transform: "scaleX(" + count / 12 + ")", easing: "step-end" });
+  }
+  let animation = choiceLoaderFill.animate(frames, {
+    duration: choiceLoadingDuration,
+    fill: "forwards"
+  });
+
+  // 让浏览器先显示加载条，再开始读模型。
+  let firstPaint = new Promise(resolve => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  });
+  let models = firstPaint.then(() => {
+    if (request === stageRequest) return loadChoiceStage(stageIndex);
+  });
+  await Promise.all([animation.finished, models]);
+}
+
+function hideChoiceLoader() {
+  if (choiceLoader.hidden) return;
+  choiceLoader.hidden = true;
+  for (let animation of choiceLoaderFill.getAnimations()) {
+    animation.cancel();
+  }
+}
+
 function loadFish() {
   return loadOnce("fish", async () => {
     [fishBody, fishTail, fishTexture] = await Promise.all([
@@ -1177,6 +1218,8 @@ async function setup() {
   setCamera(orbitCam);
 
   sceneStatus = document.querySelector("#statusbar .status-wide");
+  choiceLoader = document.getElementById("choice-loader");
+  choiceLoaderFill = choiceLoader.querySelector(".choice-loader-fill");
   orbitStatus = sceneStatus.textContent;
   sceneStatus.textContent = "Opening After Before…";
 
@@ -1225,9 +1268,11 @@ function draw() {
     drawClock(); //调用drawClock函数在画布中心画clock
     drawOrbit(false); //调用drawOrbit函数在画布中心画轨道和光球
   } else if(view === "choose"){
-    updateHover(drawChoicePickLayer); //当显示选取视图，调用drawChoicePickLayer版本
+    if (choiceLoader.hidden) updateHover(drawChoicePickLayer);
     setLights();
     drawChoices(false);
+    // 第一帧模型画好以后，再撤掉加载画面。
+    hideChoiceLoader();
   }else if(view === "detail"){
     setLights()
     chosen[activeStage].drawDetail()
@@ -1306,7 +1351,7 @@ function sceneClicked() {
 
 // ===== 切换画面 =====
 
-// 资源就绪才切换。返回、重置或改点别的阶段时，取消上一次切换。
+// 选择页等动画和资源都就绪。返回或重置时取消切换。
 async function openStage(stageIndex) {
   let request = ++stageRequest;
   let item = chosen[stageIndex];
@@ -1315,7 +1360,7 @@ async function openStage(stageIndex) {
 
   let load;
   if (item === null) {
-    load = loadChoiceStage(stageIndex);
+    load = loadChoiceWithAnimation(stageIndex, request);
   } else {
     load = Promise.all([
       loadOnce("detail:" + item.files[0], () => item.loadDetail()),
@@ -1326,8 +1371,9 @@ async function openStage(stageIndex) {
   }
 
   let ready = await load.then(() => true).catch(error => {
-    console.error("无法加载 " + name, error);
     if (request === stageRequest) {
+      console.error("无法加载 " + name, error);
+      if (item === null) backToOrbit();
       sceneStatus.textContent = "Could not load " + name + ". Click again to retry.";
     }
     return false;
@@ -1353,6 +1399,7 @@ async function openStage(stageIndex) {
 
 function backToOrbit() {
   stageRequest++;
+  hideChoiceLoader();
   sceneStatus.textContent = orbitStatus;
   if (view === "detail") chosen[activeStage].leave();
   view = "orbit";
